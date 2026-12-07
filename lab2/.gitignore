@@ -1,0 +1,20 @@
+# Зібрані файли
+target/
+build/
+out/
+*.class
+*.jar
+
+# База даних, яку програма створює сама під час запуску
+*.db
+*.db-journal
+
+# Налаштування IDE
+.idea/
+*.iml
+.vscode/
+.gradle/
+
+# Службові файли macOS і Word
+.DS_Store
+~$*.docx

@@ -1,0 +1,39 @@
+@startuml database
+skinparam dpi 200
+hide circle
+skinparam linetype ortho
+skinparam class {
+  BackgroundColor white
+  HeaderBackgroundColor #CFE2F3
+  BorderColor black
+}
+
+entity history {
+  * id : INTEGER <<PK, AUTOINCREMENT>>
+  --
+  * url : TEXT
+  title : TEXT
+  * status_code : INTEGER
+  * visited_at : TEXT
+}
+
+entity resources {
+  * id : INTEGER <<PK, AUTOINCREMENT>>
+  --
+  * history_id : INTEGER <<FK -> history.id>>
+  * url : TEXT
+  * type : TEXT  (IMAGE | STYLESHEET | SCRIPT)
+  * status_code : INTEGER
+  * size : INTEGER  DEFAULT 0
+}
+
+entity bookmarks {
+  * id : INTEGER <<PK, AUTOINCREMENT>>
+  --
+  * title : TEXT
+  * url : TEXT <<UNIQUE>>
+  * created_at : TEXT
+}
+
+history ||--o{ resources : "1 : N (ON DELETE CASCADE)"
+@enduml

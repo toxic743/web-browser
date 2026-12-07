@@ -1,0 +1,143 @@
+@startuml implementation
+skinparam dpi 150
+skinparam classAttributeIconSize 0
+skinparam nodesep 25
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #FEF9E6
+  BorderColor black
+}
+
+class DataStore {
+  - history : HistoryRepository
+  - bookmarks : BookmarkRepository
+  - resources : ResourceRepository
+  + {static} open(fileName : String) : DataStore
+  + {static} inMemory() : DataStore
+  + history() : HistoryRepository
+  + bookmarks() : BookmarkRepository
+  + resources() : ResourceRepository
+  + close()
+}
+
+class Database {
+  - connection : Connection
+  + Database(fileName : String)
+  - createSchema()
+  + getConnection() : Connection
+  + close()
+}
+
+interface "Repository<T>" as Repository {
+  + save(entity : T) : T
+  + findById(id) : Optional<T>
+  + findAll() : List<T>
+  + delete(id)
+}
+
+interface HistoryRepository {
+  + search(text) : List<HistoryEntry>
+  + clear()
+}
+
+interface BookmarkRepository {
+  + findByUrl(url) : Optional<Bookmark>
+}
+
+interface ResourceRepository {
+  + findByHistoryId(id) : List<ResourceInfo>
+}
+
+abstract class "SqliteRepository<T>" as SqliteRepository {
+  # connection : Connection
+  - table : String
+  - orderBy : String
+  + save(entity : T) : T
+  + findById(id : long) : Optional<T>
+  + findAll() : List<T>
+  + delete(id : long)
+  # query(sql, params) : List<T>
+  # update(sql, params)
+  # {abstract} insertSql() : String
+  # {abstract} updateSql() : String
+  # {abstract} bind(ps, entity) : int
+  # {abstract} map(rs) : T
+}
+
+class SqliteHistoryRepository {
+  + search(text : String)
+  + clear()
+}
+
+class SqliteBookmarkRepository {
+  + findByUrl(url : String)
+}
+
+class SqliteResourceRepository {
+  + findByHistoryId(id : long)
+}
+
+class HistoryEntry {
+  - id : Long
+  - url : String
+  - title : String
+  - statusCode : int
+  - visitedAt : LocalDateTime
+  + getters
+}
+
+class Bookmark {
+  - id : Long
+  - title : String
+  - url : String
+  - createdAt : LocalDateTime
+  + getters / setters
+}
+
+class ResourceInfo {
+  - id : Long
+  - historyId : long
+  - url : String
+  - type : ResourceType
+  - statusCode : int
+  - size : long
+  + getters
+}
+
+interface Identifiable {
+  + getId() : Long
+  + setId(id : Long)
+}
+
+enum ResourceType {
+  IMAGE
+  STYLESHEET
+  SCRIPT
+}
+
+DataStore *-right- Database
+DataStore --> HistoryRepository
+DataStore --> BookmarkRepository
+DataStore --> ResourceRepository
+
+Repository <|-- HistoryRepository
+Repository <|-- BookmarkRepository
+Repository <|-- ResourceRepository
+Repository <|.. SqliteRepository
+
+HistoryRepository <|.. SqliteHistoryRepository
+BookmarkRepository <|.. SqliteBookmarkRepository
+ResourceRepository <|.. SqliteResourceRepository
+SqliteRepository <|-- SqliteHistoryRepository
+SqliteRepository <|-- SqliteBookmarkRepository
+SqliteRepository <|-- SqliteResourceRepository
+
+SqliteHistoryRepository ..> HistoryEntry : <<use>>
+SqliteBookmarkRepository ..> Bookmark : <<use>>
+SqliteResourceRepository ..> ResourceInfo : <<use>>
+
+HistoryEntry ..|> Identifiable
+Bookmark ..|> Identifiable
+ResourceInfo ..|> Identifiable
+ResourceInfo --> ResourceType
+@enduml

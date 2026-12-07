@@ -1,0 +1,60 @@
+@startuml usecase
+left to right direction
+skinparam dpi 200
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #E8F0FB
+  BorderColor black
+}
+
+actor "Користувач" as User
+actor "Інший браузер\n(вузол P2P)" as Peer
+actor "Веб-сервер" as Server
+
+rectangle "Веб-браузер" {
+  usecase "Відкрити сторінку\nза адресою" as UC_Open
+  usecase "Перейти назад / вперед,\nоновити сторінку" as UC_Nav
+  usecase "Переглянути структуру\nHTML-документа" as UC_Dom
+  usecase "Переглянути підключені\nCSS та JavaScript" as UC_Code
+  usecase "Переглянути зображення\nсторінки" as UC_Img
+  usecase "Переглянути історію\nвідвідувань" as UC_Hist
+  usecase "Додати закладку" as UC_BmAdd
+  usecase "Керувати закладками" as UC_BmMgr
+  usecase "Обмінятися посиланнями\nта закладками" as UC_Share
+
+  usecase "Обробити відповідь\nсервера" as UC_Resp
+  usecase "Завантажити ресурси\nсторінки" as UC_Load
+  usecase "Зберегти відвідування\nв історії" as UC_Save
+
+  usecase "Перейти за\nперенаправленням (3xx)" as UC_Redirect
+  usecase "Показати сторінку помилки\n(404, 502, 503)" as UC_Error
+}
+
+' Асоціації користувача (усі еліпси стовпчика 1)
+User -- UC_Open
+User -- UC_Nav
+User -- UC_Dom
+User -- UC_Code
+User -- UC_Img
+User -- UC_Hist
+User -- UC_BmAdd
+User -- UC_BmMgr
+User -- UC_Share
+
+Peer -- UC_Share
+
+' include: від базового до включеного.
+UC_Nav .> UC_Open : <<include>>
+UC_Open ..> UC_Resp : <<include>>
+UC_Open ..> UC_Load : <<include>>
+UC_Open ..> UC_Save : <<include>>
+
+' extend: від того, що розширює, до базового.
+' Запис "A <.. B" малює стрілку від B до A і ставить B правіше від A
+UC_Resp <.. UC_Redirect : <<extend>>
+UC_Resp <.. UC_Error : <<extend>>
+
+' Веб-сервер — крайній правий стовпчик
+UC_Resp --- Server
+UC_Load --- Server
+@enduml

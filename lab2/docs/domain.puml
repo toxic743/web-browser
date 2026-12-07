@@ -1,0 +1,102 @@
+@startuml domain
+skinparam dpi 200
+hide circle
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #FEF9E6
+  BorderColor black
+}
+
+class "Браузер" as Browser {
+  домашня сторінка
+  --
+  відкрити(адреса)
+  назад()
+  вперед()
+  оновити()
+}
+
+class "Сторінка" as Page {
+  адреса
+  заголовок
+  код відповіді
+  час завантаження
+  --
+  показати структуру()
+  показати ресурси()
+}
+
+class "Запис історії" as HistoryEntry {
+  адреса
+  заголовок
+  код відповіді
+  час відвідування
+}
+
+class "Закладка" as Bookmark {
+  назва
+  адреса
+  дата створення
+}
+
+class "Відповідь сервера" as Response {
+  код стану
+  заголовки
+  тіло
+  --
+  це перенаправлення?()
+  це помилка?()
+}
+
+class "HTML-документ" as Document {
+  тип документа
+  --
+  знайти ресурси()
+}
+
+abstract class "Вузол" as Node {
+  батьківський вузол
+}
+class "Елемент" as Element {
+  тег
+  атрибути
+}
+class "Текст" as TextNode {
+  вміст
+}
+class "Коментар" as CommentNode {
+  вміст
+}
+
+abstract class "Ресурс" as Resource {
+  адреса
+  код відповіді
+  розмір
+}
+class "Зображення" as Image {
+  ширина
+  висота
+}
+class "Таблиця стилів" as Stylesheet {
+  текст CSS
+}
+class "Скрипт" as Script {
+  текст JavaScript
+}
+
+Browser "1" --> "1" Page : поточна сторінка
+Browser o-- "0..*" HistoryEntry
+Browser o-- "0..*" Bookmark
+Page --> "1" Response : отримана з
+Page *-- "1" Document
+Page o-- "0..*" Resource
+HistoryEntry "1" --> "0..*" Resource : ресурси сторінки
+Document *-- "0..*" Node
+Element o-- "0..*" Node : дочірні
+Node <|-- Element
+Node <|-- TextNode
+Node <|-- CommentNode
+Resource <|-- Image
+Resource <|-- Stylesheet
+Resource <|-- Script
+@enduml
