@@ -1,0 +1,101 @@
+@startuml class_proxy
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 30
+skinparam ranksep 40
+hide empty members
+top to bottom direction
+title Патерн Proxy у KPI Browser (ЛР4)
+
+class Main <<збирання системи>> {
+  +{static} main(args: String[])
+}
+
+class BrowserFrame {
+  +navigate(input: String, remember: boolean, forceReload: boolean)
+  -reload()
+  -showStatus()
+}
+
+class BrowserEngine <<Client>> {
+  -loader: ResourceLoader
+  -storage: Storage
+  +navigate(input: String): PageResult
+  +navigate(input: String, forceReload: boolean): PageResult
+  -loadResources(html: String, baseUrl: String): List<PageResource>
+}
+
+interface ResourceLoader <<Subject>> {
+  +load(url: String): HttpResponseData
+  +invalidate(url: String) {default}
+}
+
+class HttpResourceLoader <<RealSubject>> {
+  -{static} USER_AGENT: String
+  -client: HttpClient
+  +load(url: String): HttpResponseData
+  -{static} describe(e: IOException): String
+}
+
+class CachingResourceLoaderProxy <<Proxy>> {
+  +{static} FRESH_MILLIS: long
+  -{static} MAX_CACHED_BYTES: int
+  -real: ResourceLoader
+  -storage: Storage
+  -invalidated: Set<String>
+  +CachingResourceLoaderProxy(real: ResourceLoader, storage: Storage)
+  +invalidate(url: String)
+  +load(url: String): HttpResponseData
+  -readCache(key: String): Optional<CacheEntry>
+  -writeCache(entry: CacheEntry)
+  -{static} safeType(response: HttpResponseData): String
+  -{static} fromEntry(entry: CacheEntry, source: Source): HttpResponseData
+}
+
+interface Storage {
+  +putCache(entry: CacheEntry)
+  +getCache(url: String): Optional<CacheEntry>
+  +clearCache()
+}
+note right of Storage : реалізація — SqliteStorage\n(таблиця cache, з ЛР3);\nінші методи не показано
+
+class HttpResponseData <<record>> {
+  url: String
+  status: int
+  headers: Map<String, String>
+  body: byte[]
+  source: Source
+  +header(name: String): String
+  +contentType(): String
+  +text(): String
+}
+
+class CacheEntry <<record>> {
+  url: String
+  contentType: String
+  body: byte[]
+  savedAt: long
+}
+
+enum Source {
+  NETWORK
+  CACHE
+  INTERNAL
+}
+
+Main ..> HttpResourceLoader : <<create>>
+Main ..> CachingResourceLoaderProxy : <<create>>
+Main ..> BrowserFrame : <<create>>
+BrowserFrame --> BrowserEngine
+BrowserEngine --> "1" ResourceLoader : loader
+HttpResourceLoader ..|> ResourceLoader
+CachingResourceLoaderProxy ..|> ResourceLoader
+CachingResourceLoaderProxy o--> "1" ResourceLoader : real
+CachingResourceLoaderProxy --> "1" Storage : storage
+ResourceLoader ..> HttpResponseData
+Storage ..> CacheEntry
+HttpResponseData --> Source
+@enduml

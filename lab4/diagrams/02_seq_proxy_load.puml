@@ -1,0 +1,62 @@
+@startuml seq_proxy_load
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 260
+hide footbox
+title Запит через замісника: кеш або мережа
+
+actor "Користувач" as user
+participant "BrowserFrame" as frame
+participant "BrowserEngine\n<<Client>>" as engine
+participant "CachingResourceLoaderProxy\n<<Proxy>>" as proxy
+participant "SqliteStorage" as storage
+participant "HttpResourceLoader\n<<RealSubject>>" as http
+participant "Веб-сервер" as server
+
+user -> frame : адреса + Enter / F5 (⟳)
+activate frame
+frame -> engine : navigate(input, forceReload)
+activate engine
+opt forceReload (F5 / ⟳)
+  engine -> proxy : invalidate(url)
+end
+engine -> proxy : load(url)
+activate proxy
+proxy -> storage : getCache(key)
+storage --> proxy : Optional<CacheEntry>
+alt копія є, свіжа (< 5 хв) і не було invalidate
+  proxy --> engine : HttpResponseData [source = CACHE]
+else інакше
+  proxy -> http : load(key)
+  activate http
+  http -> server : GET url
+  note right : перенаправлення 3xx\nпроходить сам HttpClient
+  alt відповідь отримано
+    server --> http : код, заголовки, тіло
+    http --> proxy : HttpResponseData [source = NETWORK]
+    opt код 200 і тіло ≤ 5 МБ
+      proxy -> storage : putCache(CacheEntry(кінцева адреса, …))
+    end
+    proxy --> engine : HttpResponseData [source = NETWORK]
+  else сервер недоступний
+    http --> proxy : IOException
+    alt копія в кеші є
+      proxy --> engine : застаріла копія [source = CACHE]
+    else копії немає
+      proxy --> engine : IOException
+      engine -> engine : сторінка «Не вдалося\nвідкрити сторінку»
+    end
+  end
+  deactivate http
+end
+deactivate proxy
+note over engine, proxy : так само через load(url) завантажується\nкожен ресурс сторінки (CSS, JS, зображення)
+engine --> frame : PageResult (джерело сторінки\nі джерело кожного ресурсу)
+deactivate engine
+frame -> frame : showPage(): рядок стану\n«джерело: …», стовпець «Джерело»
+frame --> user : сторінка
+deactivate frame
+@enduml

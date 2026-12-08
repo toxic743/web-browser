@@ -1,0 +1,392 @@
+package ua.kpi.browser.ui;
+
+import ua.kpi.browser.core.BrowserEngine;
+import ua.kpi.browser.core.NavigationHistory;
+import ua.kpi.browser.core.PageResource;
+import ua.kpi.browser.core.PageResult;
+import ua.kpi.browser.demo.DemoServer;
+import ua.kpi.browser.net.Source;
+import ua.kpi.browser.storage.Storage;
+import ua.kpi.browser.util.HttpStatus;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JEditorPane;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.SwingWorker;
+import javax.swing.event.HyperlinkEvent;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.text.html.HTMLDocument;
+import javax.swing.text.html.HTMLEditorKit;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.net.URI;
+
+/** Головне вікно браузера. */
+public class BrowserFrame extends JFrame {
+
+    private static final Color OK_COLOR = new Color(0x1B5E20);
+    private static final Color WARN_COLOR = new Color(0xB00020);
+
+    private final BrowserEngine engine;
+    private final Storage storage;
+    private final DemoServer demoServer;
+    private final NavigationHistory session = new NavigationHistory();
+
+    private final JTextField addressField = new JTextField();
+    private final JButton backButton = new JButton("←");
+    private final JButton forwardButton = new JButton("→");
+    private final JButton reloadButton = new JButton("⟳");
+    private final JButton bookmarkButton = new JButton("☆");
+    private final JEditorPane pageView = new JEditorPane();
+    private final JTextArea sourceArea = new JTextArea();
+    private final DefaultTableModel resourcesModel = new DefaultTableModel(
+            new String[]{"Тип", "Адреса", "Відповідь", "Розмір, байт", "Джерело"}, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JLabel statusLabel = new JLabel("Готово");
+    private final JCheckBoxMenuItem demoItem = new JCheckBoxMenuItem("Запустити демо-сервер");
+    private final String baseTitle;
+
+    private PageResult current;
+    private int generation;
+
+    public BrowserFrame(String title, BrowserEngine engine, Storage storage, DemoServer demoServer) {
+        super(title);
+        this.baseTitle = title;
+        this.engine = engine;
+        this.storage = storage;
+        this.demoServer = demoServer;
+
+        setJMenuBar(buildMenu());
+        add(buildToolbar(), BorderLayout.NORTH);
+        add(buildTabs(), BorderLayout.CENTER);
+        add(buildStatusBar(), BorderLayout.SOUTH);
+        updateButtons();
+
+        setSize(1100, 720);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                shutdown();
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- побудова інтерфейсу
+
+    private JPanel buildToolbar() {
+        backButton.setToolTipText("Назад");
+        forwardButton.setToolTipText("Вперед");
+        reloadButton.setToolTipText("Оновити сторінку в обхід кешу (F5)");
+        bookmarkButton.setToolTipText("Додати сторінку в закладки або прибрати з них");
+        JButton homeButton = new JButton("⌂");
+        homeButton.setToolTipText("Стартова сторінка");
+        JButton goButton = new JButton("Перейти");
+
+        backButton.addActionListener(e -> goBack());
+        forwardButton.addActionListener(e -> goForward());
+        reloadButton.addActionListener(e -> reload());
+        homeButton.addActionListener(e -> navigate(BrowserEngine.HOME_URL, true));
+        goButton.addActionListener(e -> navigate(addressField.getText(), true));
+        addressField.addActionListener(e -> navigate(addressField.getText(), true));
+        bookmarkButton.addActionListener(e -> toggleBookmark());
+        addressField.setFont(addressField.getFont().deriveFont(15f));
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        for (JButton button : new JButton[]{backButton, forwardButton, reloadButton, homeButton, bookmarkButton}) {
+            button.setFont(button.getFont().deriveFont(Font.BOLD, 16f));
+            button.setFocusable(false);
+        }
+        left.add(backButton);
+        left.add(forwardButton);
+        left.add(reloadButton);
+        left.add(homeButton);
+        right.add(goButton);
+        right.add(bookmarkButton);
+
+        JPanel bar = new JPanel(new BorderLayout(4, 0));
+        bar.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        bar.add(left, BorderLayout.WEST);
+        bar.add(addressField, BorderLayout.CENTER);
+        bar.add(right, BorderLayout.EAST);
+        return bar;
+    }
+
+    private JTabbedPane buildTabs() {
+        HTMLEditorKit kit = new HTMLEditorKit();
+        kit.getStyleSheet().addRule("body { font-family: SansSerif; font-size: 14pt; margin: 14px; }");
+        pageView.setEditorKit(kit);
+        pageView.setEditable(false);
+        pageView.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
+                String target = event.getURL() != null ? event.getURL().toString() : event.getDescription();
+                navigate(target, true);
+            }
+        });
+
+        sourceArea.setEditable(false);
+        sourceArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        JTable resourcesTable = new JTable(resourcesModel);
+        resourcesTable.getColumnModel().getColumn(1).setPreferredWidth(520);
+
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Сторінка", new JScrollPane(pageView));
+        tabs.addTab("Код HTML", new JScrollPane(sourceArea));
+        tabs.addTab("Ресурси", new JScrollPane(resourcesTable));
+        return tabs;
+    }
+
+    private JPanel buildStatusBar() {
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        JLabel storageLabel = new JLabel("Сховище: " + storage.describe());
+        storageLabel.setForeground(Color.GRAY);
+        bar.add(statusLabel, BorderLayout.CENTER);
+        bar.add(storageLabel, BorderLayout.EAST);
+        return bar;
+    }
+
+    private JMenuBar buildMenu() {
+        JMenuBar bar = new JMenuBar();
+
+        JMenu file = new JMenu("Файл");
+        file.add(item("Вихід", null, this::shutdown));
+
+        JMenu navigation = new JMenu("Навігація");
+        navigation.add(item("Назад", KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, KeyEvent.ALT_DOWN_MASK), this::goBack));
+        navigation.add(item("Вперед", KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, KeyEvent.ALT_DOWN_MASK), this::goForward));
+        navigation.add(item("Оновити", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), this::reload));
+        navigation.add(item("Стартова сторінка", null, () -> navigate(BrowserEngine.HOME_URL, true)));
+
+        JMenu bookmarks = new JMenu("Закладки");
+        bookmarks.add(item("Додати або прибрати поточну сторінку",
+                KeyStroke.getKeyStroke(KeyEvent.VK_D, KeyEvent.CTRL_DOWN_MASK), this::toggleBookmark));
+        bookmarks.add(item("Усі закладки…", null, () -> new BookmarksDialog(this, storage).setVisible(true)));
+
+        JMenu history = new JMenu("Історія");
+        history.add(item("Журнал відвідувань…",
+                KeyStroke.getKeyStroke(KeyEvent.VK_H, KeyEvent.CTRL_DOWN_MASK),
+                () -> new HistoryDialog(this, storage).setVisible(true)));
+
+        JMenu tools = new JMenu("Інструменти");
+        demoItem.setSelected(demoServer.isRunning());
+        demoItem.addActionListener(e -> toggleDemoServer());
+        tools.add(demoItem);
+        tools.add(item("Очистити кеш", null, () -> {
+            storage.clearCache();
+            JOptionPane.showMessageDialog(this, "Кеш очищено.");
+        }));
+
+        bar.add(file);
+        bar.add(navigation);
+        bar.add(bookmarks);
+        bar.add(history);
+        bar.add(tools);
+        return bar;
+    }
+
+    private static JMenuItem item(String text, KeyStroke accelerator, Runnable action) {
+        JMenuItem menuItem = new JMenuItem(text);
+        if (accelerator != null) {
+            menuItem.setAccelerator(accelerator);
+        }
+        menuItem.addActionListener(e -> action.run());
+        return menuItem;
+    }
+
+    // ---------------------------------------------------------------- навігація
+
+    public void navigate(String input, boolean remember) {
+        navigate(input, remember, false);
+    }
+
+    /**
+     * Відкриває сторінку у фоновому потоці, щоб інтерфейс не завмирав.
+     *
+     * @param remember    чи додавати перехід у стек «Назад/Вперед»
+     * @param forceReload true — завантажити сторінку з мережі в обхід кешу
+     */
+    public void navigate(String input, boolean remember, boolean forceReload) {
+        int myGeneration = ++generation;
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        statusLabel.setForeground(Color.DARK_GRAY);
+        statusLabel.setText("Завантаження: " + input);
+
+        new SwingWorker<PageResult, Void>() {
+            @Override
+            protected PageResult doInBackground() {
+                return engine.navigate(input, forceReload);
+            }
+
+            @Override
+            protected void done() {
+                if (myGeneration != generation) {
+                    return; // користувач уже почав інший перехід
+                }
+                setCursor(Cursor.getDefaultCursor());
+                try {
+                    showPage(get(), remember);
+                } catch (Exception e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    statusLabel.setForeground(WARN_COLOR);
+                    statusLabel.setText("Внутрішня помилка: " + cause);
+                }
+            }
+        }.execute();
+    }
+
+    private void showPage(PageResult result, boolean remember) {
+        current = result;
+        if (remember) {
+            session.visit(result.finalUrl());
+        }
+        addressField.setText(result.finalUrl());
+        setTitle(result.title() + " — " + baseTitle);
+
+        HTMLDocument document = (HTMLDocument) pageView.getEditorKit().createDefaultDocument();
+        try {
+            document.setBase(URI.create(result.finalUrl()).toURL());
+        } catch (Exception ignored) {
+            // about:home не має бази: відносні посилання там не використовуються
+        }
+        pageView.setDocument(document);
+        try {
+            pageView.setText(withoutScriptsAndStyles(result.html()));
+        } catch (RuntimeException e) {
+            pageView.setText("<html><body><p>Сторінку не вдалося показати. "
+                    + "Її код доступний на вкладці «Код HTML».</p></body></html>");
+        }
+        pageView.setCaretPosition(0);
+
+        sourceArea.setText(result.html());
+        sourceArea.setCaretPosition(0);
+        resourcesModel.setRowCount(0);
+        for (PageResource resource : result.resources()) {
+            resourcesModel.addRow(new Object[]{resource.type(), resource.url(),
+                    HttpStatus.describe(resource.statusCode()), resource.sizeBytes(),
+                    resource.statusCode() == 0 ? "—" : resource.source().title()});
+        }
+
+        updateButtons();
+        showStatus();
+    }
+
+    /** Swing не виконує JavaScript і не розуміє сучасний CSS, тому їх прибираємо з показу. */
+    private static String withoutScriptsAndStyles(String html) {
+        return html.replaceAll("(?is)<script\\b.*?</script>", "")
+                .replaceAll("(?is)<style\\b.*?</style>", "")
+                .replaceAll("(?is)<link\\b[^>]*>", "");
+    }
+
+    private void showStatus() {
+        if (current == null) {
+            return;
+        }
+        boolean ok = current.statusCode() >= 200 && current.statusCode() < 300;
+        StringBuilder text = new StringBuilder();
+        if (current.finalUrl().startsWith("about:")) {
+            text.append("Вбудована сторінка браузера");
+        } else {
+            text.append("Відповідь: ").append(HttpStatus.describe(current.statusCode()));
+            if (current.source() != Source.INTERNAL) {
+                text.append("  ·  джерело: ").append(current.source().title());
+            }
+            long fromCache = current.resources().stream().filter(r -> r.source() == Source.CACHE).count();
+            text.append("  ·  ресурсів: ").append(current.resources().size())
+                    .append(" (з кешу: ").append(fromCache).append(")");
+            text.append("  ·  ").append(current.durationMillis()).append(" мс");
+        }
+        statusLabel.setForeground(ok ? OK_COLOR : WARN_COLOR);
+        statusLabel.setText(text.toString());
+    }
+
+    private void goBack() {
+        if (session.canGoBack()) {
+            navigate(session.back(), false);
+        }
+    }
+
+    private void goForward() {
+        if (session.canGoForward()) {
+            navigate(session.forward(), false);
+        }
+    }
+
+    private void reload() {
+        if (session.current() != null) {
+            navigate(session.current(), false, true);
+        }
+    }
+
+    private void updateButtons() {
+        backButton.setEnabled(session.canGoBack());
+        forwardButton.setEnabled(session.canGoForward());
+        reloadButton.setEnabled(session.current() != null);
+        boolean bookmarked = current != null && storage.isBookmarked(current.finalUrl());
+        bookmarkButton.setText(bookmarked ? "★" : "☆");
+    }
+
+    private void toggleBookmark() {
+        if (current == null || current.finalUrl().startsWith("about:")) {
+            return;
+        }
+        if (storage.isBookmarked(current.finalUrl())) {
+            storage.removeBookmark(current.finalUrl());
+        } else {
+            storage.addBookmark(current.finalUrl(), current.title());
+        }
+        updateButtons();
+    }
+
+    private void toggleDemoServer() {
+        try {
+            if (demoServer.isRunning()) {
+                demoServer.stop();
+            } else {
+                String answer = JOptionPane.showInputDialog(this, "Порт демо-сервера:", "8080");
+                if (answer != null) {
+                    int port = Integer.parseInt(answer.trim());
+                    demoServer.start(port);
+                    navigate("http://localhost:" + port + "/", true);
+                }
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Не вдалося запустити демо-сервер: " + e.getMessage(),
+                    "Помилка", JOptionPane.ERROR_MESSAGE);
+        }
+        demoItem.setSelected(demoServer.isRunning());
+    }
+
+    private void shutdown() {
+        demoServer.stop();
+        storage.close();
+        dispose();
+        System.exit(0);
+    }
+}
