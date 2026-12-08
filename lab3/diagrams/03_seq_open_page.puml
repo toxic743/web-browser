@@ -1,0 +1,53 @@
+@startuml seq_open_page
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 200
+hide footbox
+title Сценарій 1. Відкрити сторінку за адресою
+
+actor "Користувач" as user
+participant "BrowserFrame" as frame
+participant "BrowserEngine" as engine
+participant "HttpResourceLoader" as http
+participant "Веб-сервер" as server
+participant "SqliteStorage" as storage
+database "browser-default.db" as db
+
+user -> frame : адреса + Enter / «Перейти»
+activate frame
+frame -> engine : navigate(input)\n[у потоці SwingWorker]
+activate engine
+engine -> engine : UrlUtils.normalize(input)
+engine -> http : load(requested)
+activate http
+http -> server : GET url
+note right : перенаправлення 3xx виконує\nсам HttpClient (Redirect.NORMAL)
+server --> http : код, заголовки, тіло
+http --> engine : HttpResponseData
+deactivate http
+alt з'єднатися не вдалося (IOException)
+  engine -> engine : статус 0, сторінка\n«Не вдалося відкрити сторінку»
+else відповідь отримано
+  engine -> engine : loadResources(html, finalUrl):\nпошук link / script / img
+  loop для кожного ресурсу (не більше 50)
+    engine -> http : load(url)
+    http -> server : GET url
+    server --> http : відповідь
+    http --> engine : HttpResponseData
+  end
+end
+engine -> engine : findTitle(html)
+engine -> storage : addVisit(finalUrl, title, status, records)
+activate storage
+storage -> db : INSERT INTO history ...;\nINSERT INTO visit_resources ...\n(одна транзакція)
+storage --> engine : id запису
+deactivate storage
+engine --> frame : PageResult
+deactivate engine
+frame -> frame : showPage(result, remember)
+frame --> user : сторінка, код HTML,\nтаблиця ресурсів, рядок стану
+deactivate frame
+@enduml

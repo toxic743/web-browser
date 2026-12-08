@@ -1,0 +1,46 @@
+@startuml seq_history
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+hide footbox
+title Сценарій 3. Переглянути історію відвідувань
+
+actor "Користувач" as user
+participant "BrowserFrame" as frame
+participant "HistoryDialog" as dialog
+participant "SqliteStorage" as storage
+database "browser-default.db" as db
+
+user -> frame : «Історія → Журнал відвідувань…»\nабо Ctrl+H
+activate frame
+frame -> dialog : new HistoryDialog(this, storage)
+activate dialog
+dialog -> dialog : reload()
+dialog -> storage : history(500)
+activate storage
+storage -> db : SELECT h.*, COUNT(r.id) FROM history h\nLEFT JOIN visit_resources r ... GROUP BY h.id\nORDER BY h.visited_at DESC LIMIT ?
+db --> storage : рядки
+storage --> dialog : List<HistoryEntry>
+deactivate storage
+loop для кожного HistoryEntry
+  dialog -> dialog : model.addRow(час, заголовок, адреса,\nHttpStatus.describe(код), кількість ресурсів)
+end
+dialog --> user : таблиця, найновіші записи першими
+
+alt подвійне клацання по рядку
+  dialog -> dialog : dispose()
+  dialog -> frame : navigate(url, true)
+  note right : далі — сценарій 1
+else «Очистити журнал»
+  dialog -> storage : clearHistory()
+  storage -> db : DELETE FROM history\n(visit_resources — каскадно)
+  dialog -> dialog : reload()
+  dialog --> user : порожня таблиця
+else «Закрити»
+  dialog -> dialog : dispose()
+end
+deactivate dialog
+deactivate frame
+@enduml

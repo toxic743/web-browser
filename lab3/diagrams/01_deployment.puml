@@ -1,0 +1,40 @@
+@startuml deployment
+skinparam dpi 150
+top to bottom direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+title Діаграма розгортання KPI Browser
+
+node "ПК користувача" <<device>> as pc {
+  node "ОС Windows / Linux / macOS" <<execution environment>> as os {
+    node "JVM (JDK 17)" <<execution environment>> as jvm {
+      artifact "kpi-browser-lab3-1.0.jar\n(разом із sqlite-jdbc)" as app
+      artifact "DemoServer\nlocalhost:8080" as demo
+    }
+    database "~/.kpi-browser/\nbrowser-default.db" <<artifact>> as db
+  }
+}
+
+node "Веб-сервер" <<device>> as web {
+  node "HTTP-сервер" <<execution environment>> {
+    artifact "HTML, CSS, JS,\nзображення" as site
+  }
+}
+
+node "ПК іншого користувача" <<device>> as peer {
+  node "JVM (JDK 17)" <<execution environment>> {
+    artifact "KPI Browser\n(вузол P2P)" as app2
+  }
+}
+
+app -- db : JDBC (SQLite)
+app -- demo : HTTP\n(localhost)
+app "1" -- "0..*" web : HTTP / HTTPS\n(HttpClient, GET)
+app "1" .. "0..*" peer : TCP (P2P)
+
+note bottom of peer
+  Обмін між браузерами (P2P) заплановано;
+  у ЛР3 для нього вже є таблиця peers
+end note
+@enduml

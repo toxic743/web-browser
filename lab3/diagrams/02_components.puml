@@ -1,0 +1,38 @@
+@startuml components
+skinparam dpi 150
+top to bottom direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam componentStyle uml2
+title Діаграма компонентів KPI Browser (ЛР3)
+
+component "Main" as main
+component "ui\n(BrowserFrame, HistoryDialog,\nBookmarksDialog)" as ui
+component "core\n(BrowserEngine, NavigationHistory,\nPageResult, PageResource)" as core
+component "net\n(HttpResourceLoader,\nHttpResponseData)" as net
+component "storage\n(SqliteStorage, InMemoryStorage,\nStorageFactory)" as storage
+component "demo\n(DemoServer)" as demo
+component "util\n(UrlUtils, HttpStatus)" as util
+database "browser-default.db" as db
+
+interface "Storage" as IStorage
+storage -up- IStorage
+
+main ..> ui
+main ..> core
+main ..> net
+main ..> demo
+main ..> storage : StorageFactory.open()
+
+ui ..> core
+ui ..> demo
+ui ..> IStorage
+ui ..> util
+
+core ..> net
+core ..> IStorage
+core ..> util
+
+storage ..> db : JDBC
+@enduml

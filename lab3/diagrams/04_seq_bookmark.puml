@@ -1,0 +1,57 @@
+@startuml seq_bookmark
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+hide footbox
+title Сценарій 2. Додати закладку та переглянути закладки
+
+actor "Користувач" as user
+participant "BrowserFrame" as frame
+participant "BookmarksDialog" as dialog
+participant "SqliteStorage" as storage
+database "browser-default.db" as db
+
+user -> frame : кнопка ☆ або Ctrl+D
+activate frame
+frame -> frame : toggleBookmark()
+opt сторінку не відкрито або адреса about:
+  frame --> user : нічого не відбувається
+end
+frame -> storage : isBookmarked(finalUrl)
+storage -> db : SELECT 1 FROM bookmarks WHERE url = ?
+db --> storage : рядок / порожньо
+storage --> frame : boolean
+alt закладка вже є
+  frame -> storage : removeBookmark(url)
+  storage -> db : DELETE FROM bookmarks WHERE url = ?
+else закладки немає
+  frame -> storage : addBookmark(url, title)
+  storage -> db : INSERT OR IGNORE INTO bookmarks\n(url, title, created_at)
+end
+frame -> frame : updateButtons()
+frame -> storage : isBookmarked(finalUrl)
+storage --> frame : boolean
+frame --> user : кнопка ★ або ☆
+deactivate frame
+
+== Перегляд закладок ==
+user -> frame : «Закладки → Усі закладки…»
+activate frame
+frame -> dialog : new BookmarksDialog(this, storage)
+activate dialog
+dialog -> dialog : reload()
+dialog -> storage : bookmarks()
+storage -> db : SELECT id, url, title, created_at\nFROM bookmarks ORDER BY created_at DESC
+db --> storage : рядки
+storage --> dialog : List<Bookmark>
+dialog --> user : список «назва — адреса»
+opt подвійне клацання або «Відкрити»
+  dialog -> dialog : dispose()
+  dialog -> frame : navigate(url, true)
+  note right : далі — сценарій 1
+end
+deactivate dialog
+deactivate frame
+@enduml
