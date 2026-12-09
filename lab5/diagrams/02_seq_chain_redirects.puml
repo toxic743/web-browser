@@ -1,0 +1,74 @@
+@startuml seq_chain_redirects
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+hide footbox
+title Обробка відповіді ланцюжком: /chain (302 → 301 → 200)
+
+actor "Користувач" as user
+participant "BrowserFrame" as frame
+participant "BrowserEngine\n<<Client>>" as engine
+participant "ResourceLoader\n(замісник ЛР4)" as loader
+participant "SuccessHandler\n<<ConcreteHandler>>" as success
+participant "RedirectHandler\n<<ConcreteHandler>>" as redirect
+participant "NavigationContext" as context
+
+user -> frame : localhost:8080/chain + Enter
+activate frame
+frame -> engine : navigate(input, forceReload)
+activate engine
+engine -> context ** : new NavigationContext(/chain)
+
+== крок 1: /chain ==
+engine -> loader : load(/chain)
+loader --> engine : HttpResponseData [302, Location: /old-page]
+note right of loader : 3xx у кеш не потрапляє
+engine -> success : handle(response, context)
+activate success
+success -> success : canHandle() = false (не 2xx)
+success -> redirect : next.handle(response, context)
+activate redirect
+redirect -> redirect : canHandle() = true
+redirect -> context : addHop("302: …/chain → …/old-page")
+redirect --> success : HandlingResult.redirect(/old-page, "RedirectHandler")
+deactivate redirect
+success --> engine : результат
+deactivate success
+engine -> engine : path.add(/old-page), continue
+
+== крок 2: /old-page ==
+engine -> loader : load(/old-page)
+loader --> engine : HttpResponseData [301, Location: /about]
+engine -> success : handle(response, context)
+activate success
+success -> redirect : next.handle(response, context)
+activate redirect
+redirect -> context : addHop("301: …/old-page → …/about")
+redirect --> success : HandlingResult.redirect(/about, "RedirectHandler")
+deactivate redirect
+success --> engine : результат
+deactivate success
+engine -> engine : path.add(/about), continue
+
+== крок 3: /about ==
+engine -> loader : load(/about)
+loader --> engine : HttpResponseData [200, text/html]
+note right of loader : 200 записується в кеш;\nповторний перехід бере /about з кешу
+engine -> success : handle(response, context)
+activate success
+success -> success : canHandle() = true
+success --> engine : HandlingResult.page(html, "SuccessHandler")
+deactivate success
+engine -> engine : break; loadResources(html, /about)
+
+engine --> frame : PageResult [finalUrl = /about,\nhandlerName = SuccessHandler,\nredirects = 2 записи, path = 3 адреси]
+deactivate engine
+frame -> frame : showStatus(): «Обробник: RedirectHandler ×2 →\nSuccessHandler · Шлях: /chain → /old-page → /about»
+frame --> user : сторінка «Про демо-сайт»
+deactivate frame
+
+note over engine, context : Якщо getRedirectCount() досягне MAX_REDIRECTS = 10 (/loop), RedirectHandler\nповертає сторінку «Забагато перенаправлень», і цикл завершується.\nНа F5 / ⟳ перед кожним load() викликається invalidate(url).
+@enduml

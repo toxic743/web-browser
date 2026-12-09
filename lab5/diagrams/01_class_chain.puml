@@ -1,0 +1,146 @@
+@startuml class_chain
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 25
+skinparam ranksep 40
+hide empty members
+top to bottom direction
+title Патерн Chain of Responsibility у KPI Browser (ЛР5)
+
+class BrowserFrame {
+  +navigate(input: String, remember: boolean, forceReload: boolean)
+  -showStatus()
+  -{static} describeChain(result: PageResult): String
+  -{static} shortPath(path: List<String>): String
+}
+
+class BrowserEngine <<Client>> {
+  -{static} MAX_RESOURCE_REDIRECTS: int = 5
+  -loader: ResourceLoader
+  -storage: Storage
+  -chain: ResponseHandler
+  +BrowserEngine(loader: ResourceLoader, storage: Storage)
+  +navigate(input: String): PageResult
+  +navigate(input: String, forceReload: boolean): PageResult
+  -loadResources(html: String, baseUrl: String): List<PageResource>
+  -loadFollowingRedirects(url: String): HttpResponseData
+}
+
+abstract class ResponseHandler <<Handler>> {
+  -next: ResponseHandler
+  +linkWith(next: ResponseHandler): ResponseHandler
+  +handle(response: HttpResponseData, context: NavigationContext): HandlingResult {final}
+  #{abstract} canHandle(response: HttpResponseData): boolean
+  #{abstract} process(response: HttpResponseData, context: NavigationContext): HandlingResult
+  #name(): String
+}
+
+class SuccessHandler <<ConcreteHandler>> {
+  #canHandle(response): boolean
+  #process(response, context): HandlingResult
+  -{static} escape(s: String): String
+}
+note bottom of SuccessHandler : 2xx
+
+class RedirectHandler <<ConcreteHandler>> {
+  #canHandle(response): boolean
+  #process(response, context): HandlingResult
+  -{static} target(response: HttpResponseData): String
+}
+note bottom of RedirectHandler : 301, 302, 303, 307, 308\nіз заголовком Location
+
+class NotFoundHandler <<ConcreteHandler>> {
+  #canHandle(response): boolean
+  #process(response, context): HandlingResult
+}
+note bottom of NotFoundHandler : 404
+
+class GatewayErrorHandler <<ConcreteHandler>> {
+  #canHandle(response): boolean
+  #process(response, context): HandlingResult
+}
+note bottom of GatewayErrorHandler : 502, 503
+
+class FallbackHandler <<ConcreteHandler>> {
+  #canHandle(response): boolean
+  #process(response, context): HandlingResult
+}
+note bottom of FallbackHandler : усе інше\n(403, 500, 3xx без Location)
+
+class HandlingResult {
+  -redirectUrl: String
+  -html: String
+  -handlerName: String
+  +{static} redirect(url: String, handlerName: String): HandlingResult
+  +{static} page(html: String, handlerName: String): HandlingResult
+  +isRedirect(): boolean
+  +getRedirectUrl(): String
+  +getHtml(): String
+  +getHandlerName(): String
+}
+
+class NavigationContext {
+  +{static} MAX_REDIRECTS: int = 10
+  -requestedUrl: String
+  -hops: List<String>
+  +NavigationContext(requestedUrl: String)
+  +getRequestedUrl(): String
+  +addHop(description: String)
+  +getRedirectCount(): int
+  +getHops(): List<String>
+}
+
+class HttpResponseData <<record>> {
+  url: String
+  status: int
+  headers: Map<String, String>
+  body: byte[]
+  source: Source
+  +header(name: String): String
+  +contentType(): String
+  +text(): String
+}
+
+class PageResult <<record>> {
+  requestedUrl: String
+  finalUrl: String
+  statusCode: int
+  source: Source
+  title: String
+  html: String
+  resources: List<PageResource>
+  handlerName: String
+  redirects: List<String>
+  path: List<String>
+  durationMillis: long
+}
+
+interface ResourceLoader <<Subject з ЛР4>> {
+  +load(url: String): HttpResponseData
+  +invalidate(url: String) {default}
+}
+note right of ResourceLoader : реалізації з ЛР4:\nCachingResourceLoaderProxy → HttpResourceLoader\n(тепер Redirect.NEVER)
+
+BrowserFrame --> "1" BrowserEngine : engine
+BrowserFrame ..> PageResult
+BrowserEngine --> "1" ResponseHandler : chain\n(перша ланка)
+BrowserEngine --> "1" ResourceLoader : loader
+BrowserEngine ..> NavigationContext : <<create>>
+BrowserEngine ..> PageResult : <<create>>
+ResponseHandler o--> "0..1" ResponseHandler : next
+SuccessHandler -up-|> ResponseHandler
+RedirectHandler -up-|> ResponseHandler
+NotFoundHandler -up-|> ResponseHandler
+GatewayErrorHandler -up-|> ResponseHandler
+FallbackHandler -up-|> ResponseHandler
+ResponseHandler ..> HandlingResult : <<create>>
+ResponseHandler ..> HttpResponseData
+ResponseHandler ..> NavigationContext
+ResourceLoader ..> HttpResponseData
+
+note "Ланцюжок збирає BrowserEngine у конструкторі:\nSuccess → Redirect → NotFound → GatewayError → Fallback" as N1
+N1 .. BrowserEngine
+@enduml

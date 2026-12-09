@@ -1,0 +1,22 @@
+package ua.kpi.browser.core;
+
+import ua.kpi.browser.net.Source;
+
+import java.util.List;
+
+/**
+ * Усе, що браузер знає про відкриту сторінку.
+ *
+ * @param requestedUrl адреса, яку ввів користувач (після нормалізації)
+ * @param finalUrl     адреса після всіх перенаправлень
+ * @param statusCode   код останньої відповіді; 0, якщо відповіді не було
+ * @param source       звідки взято документ: мережа, локальний кеш або сам браузер
+ * @param html         код документа, що показується (сторінка сайту або службова сторінка)
+ * @param handlerName  обробник ланцюжка, який сформував документ; порожній рядок, якщо відповіді не було
+ * @param redirects    пройдені перенаправлення у форматі «код: звідки → куди»
+ * @param path         усі запитані адреси по черзі: від введеної до кінцевої
+ */
+public record PageResult(String requestedUrl, String finalUrl, int statusCode, Source source, String title, String html,
+                         List<PageResource> resources, String handlerName, List<String> redirects,
+                         List<String> path, long durationMillis) {
+}
