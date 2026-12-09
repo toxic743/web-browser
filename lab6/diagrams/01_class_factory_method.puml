@@ -1,0 +1,137 @@
+@startuml class_factory_method
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 25
+skinparam ranksep 40
+hide empty members
+top to bottom direction
+title Патерн Factory Method у KPI Browser (ЛР6)
+
+class BrowserFrame {
+  -resourcesModel: DefaultTableModel
+  +navigate(input: String, remember: boolean, forceReload: boolean)
+  -showPage(result: PageResult, remember: boolean)
+  -showStatus()
+}
+note right of BrowserFrame : таблиця «Ресурси»: Тип, Творець, Клас,\nАдреса, Відповідь, Розмір, Зображення px, Джерело
+
+class BrowserEngine <<Client>> {
+  -{static} MAX_RESOURCES: int = 50
+  -loader: ResourceLoader
+  -creators: Map<ResourceType, ResourceCreator>
+  +BrowserEngine(loader: ResourceLoader, storage: Storage)
+  +creatorFor(type: ResourceType): ResourceCreator
+  +navigate(input: String): PageResult
+  +navigate(input: String, forceReload: boolean): PageResult
+  -loadResources(html: String, baseUrl: String): List<Resource>
+  -{static} collect(html, tag, attribute, type: ResourceType, baseUrl, out: Map<String, ResourceReference>)
+}
+
+abstract class ResourceCreator <<Creator>> {
+  -{static} MAX_REDIRECTS: int = 5
+  #{abstract} createResource(reference: ResourceReference): Resource
+  +load(reference: ResourceReference, loader: ResourceLoader): Resource
+}
+note right of ResourceCreator : load — спільний алгоритм:\n1) resource = createResource(reference)\n2) запит через loader, до 5 кроків 3xx\n3) resource.fill(...) або resource.fail(...)
+
+class StylesheetCreator <<ConcreteCreator>> {
+  #createResource(reference): Resource
+}
+class ScriptCreator <<ConcreteCreator>> {
+  #createResource(reference): Resource
+}
+class ImageCreator <<ConcreteCreator>> {
+  #createResource(reference): Resource
+}
+
+abstract class Resource <<Product>> {
+  -url: String
+  -label: String
+  -inline: boolean
+  -statusCode: int
+  -contentType: String
+  -data: byte[]
+  -error: String
+  -source: Source
+  #Resource(reference: ResourceReference)
+  +{abstract} getType(): ResourceType
+  #onLoaded()
+  ~fill(statusCode: int, contentType: String, data: byte[], source: Source)
+  ~fail(error: String)
+  +isOk(): boolean
+  +getUrl(): String
+  +getLabel(): String
+  +isInline(): boolean
+  +getStatusCode(): int
+  +getContentType(): String
+  +getData(): byte[]
+  +getSize(): int
+  +getError(): String
+  +getSource(): Source
+  +getText(): String
+  +toString(): String
+}
+
+class StylesheetResource <<ConcreteProduct>> {
+  +getType(): ResourceType
+}
+class ScriptResource <<ConcreteProduct>> {
+  +getType(): ResourceType
+}
+class ImageResource <<ConcreteProduct>> {
+  -image: BufferedImage
+  +getType(): ResourceType
+  #onLoaded()
+  +getImage(): BufferedImage
+  +dimensions(): String
+}
+note bottom of ImageResource : onLoaded: ImageIO.read(...);\nSVG тощо → image = null, dimensions() = «—»
+
+class ResourceReference <<record>> {
+  type: ResourceType
+  url: String
+  inlineContent: String
+  label: String
+  +isInline(): boolean
+}
+
+enum ResourceType {
+  STYLESHEET
+  SCRIPT
+  IMAGE
+  +title(): String
+}
+
+interface ResourceLoader <<Subject з ЛР4>> {
+  +load(url: String): HttpResponseData
+}
+note bottom of ResourceLoader : у роботі — CachingResourceLoaderProxy\n(замісник із кешем, ЛР4)
+
+BrowserFrame --> "1" BrowserEngine : engine
+BrowserFrame ..> Resource
+BrowserEngine o--> "3" ResourceCreator : creators\n(за ResourceType)
+BrowserEngine ..> ResourceReference : <<create>>
+BrowserEngine --> "1" ResourceLoader : loader
+
+StylesheetCreator -up-|> ResourceCreator
+ScriptCreator -up-|> ResourceCreator
+ImageCreator -up-|> ResourceCreator
+
+ResourceCreator ..> Resource : створює через\ncreateResource
+ResourceCreator ..> ResourceLoader : load(url)
+ResourceCreator ..> ResourceReference
+
+StylesheetCreator ..> StylesheetResource : <<create>>
+ScriptCreator ..> ScriptResource : <<create>>
+ImageCreator ..> ImageResource : <<create>>
+
+StylesheetResource -up-|> Resource
+ScriptResource -up-|> Resource
+ImageResource -up-|> Resource
+
+ResourceReference --> ResourceType
+Resource ..> ResourceType
+@enduml

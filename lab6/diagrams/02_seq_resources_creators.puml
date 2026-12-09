@@ -1,0 +1,64 @@
+@startuml seq_resources_creators
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+hide footbox
+title Завантаження ресурсів сторінки через творців: localhost:8080/
+
+participant "BrowserEngine\n<<Client>>" as engine
+participant "StylesheetCreator\n<<ConcreteCreator>>" as css
+participant "ImageCreator\n<<ConcreteCreator>>" as img
+participant "ResourceLoader\n(замісник ЛР4)" as loader
+participant "StylesheetResource\n<<ConcreteProduct>>" as sres
+participant "ImageResource\n<<ConcreteProduct>>" as ires
+
+note over engine : navigate("/"): документ 200 отримано\n(SuccessHandler, ЛР5)
+engine -> engine : loadResources(html, baseUrl)
+activate engine
+note right of engine : regex: link rel=stylesheet, script src, img src\n→ ResourceReference(type, url, null, url)
+
+== /style.css ==
+engine -> engine : creators.get(STYLESHEET)
+engine -> css : load(ref /style.css, loader)
+activate css
+css -> sres ** : createResource(ref): new StylesheetResource(ref)
+css -> loader : load(/style.css)
+loader --> css : HttpResponseData [200, text/css]
+css -> sres : fill(200, text/css, bytes, NETWORK)
+css --> engine : Resource (StylesheetResource)
+deactivate css
+
+== /logo.png ==
+engine -> img : load(ref /logo.png, loader)
+activate img
+img -> ires ** : createResource(ref): new ImageResource(ref)
+img -> loader : load(/logo.png)
+loader --> img : HttpResponseData [200, image/png]
+img -> ires : fill(200, image/png, bytes, NETWORK)
+activate ires
+ires -> ires : onLoaded(): ImageIO.read → 240×90
+deactivate ires
+img --> engine : Resource (ImageResource)
+deactivate img
+
+== /old-logo.png (301) ==
+engine -> img : load(ref /old-logo.png, loader)
+activate img
+create "ImageResource\n<<ConcreteProduct>> (друга)" as ires2
+img -> ires2 : createResource(ref): new ImageResource(ref)
+img -> loader : load(/old-logo.png)
+loader --> img : HttpResponseData [301, Location: /img/new-logo.png]
+note right of img : hop 0 < MAX_REDIRECTS:\nurl = location
+img -> loader : load(/img/new-logo.png)
+loader --> img : HttpResponseData [200, image/png]
+img -> ires2 : fill(200, image/png, bytes, NETWORK)\n→ onLoaded(): 200×80
+img --> engine : Resource (ImageResource)
+deactivate img
+
+note over engine : так само: /app.js → ScriptCreator,\n/photo.png, /no-such-image.png (404, isOk = false),\n/icon.svg (image = null) → ImageCreator
+engine -> engine : PageResult(..., resources: List<Resource>, ...)\nResourceRecord → storage.addVisit
+deactivate engine
+@enduml
