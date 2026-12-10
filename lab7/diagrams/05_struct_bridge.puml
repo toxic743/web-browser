@@ -1,0 +1,32 @@
+@startuml struct_bridge
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Міст» (Bridge)
+class Client
+abstract class Abstraction {
+  #implementor: Implementor
+  +operation()
+}
+class RefinedAbstraction {
+  +operation()
+}
+interface Implementor {
+  +operationImpl()
+}
+class ConcreteImplementorA {
+  +operationImpl()
+}
+class ConcreteImplementorB {
+  +operationImpl()
+}
+Client --> Abstraction
+RefinedAbstraction -up-|> Abstraction
+Abstraction o-right-> Implementor : implementor
+ConcreteImplementorA .up.|> Implementor
+ConcreteImplementorB .up.|> Implementor
+@enduml

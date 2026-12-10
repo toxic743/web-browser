@@ -1,0 +1,30 @@
+@startuml struct_facade
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Фасад» (Facade)
+class Client
+class Facade {
+  +operation()
+}
+package "Підсистема" {
+  class SubsystemA {
+    +a()
+  }
+  class SubsystemB {
+    +b()
+  }
+  class SubsystemC {
+    +c()
+  }
+}
+Client --> Facade
+Facade --> SubsystemA
+Facade --> SubsystemB
+Facade --> SubsystemC
+SubsystemB ..> SubsystemC
+@enduml

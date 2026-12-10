@@ -1,0 +1,126 @@
+@startuml class_template_method
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 20
+skinparam ranksep 40
+hide empty members
+top to bottom direction
+title Патерн Template Method у KPI Browser (ЛР7)
+
+abstract class ResponseHandler <<ланцюжок ЛР5>> {
+  +handle(response: HttpResponseData, context: NavigationContext): HandlingResult
+  #{abstract} process(response, context): HandlingResult
+}
+
+class NotFoundHandler <<Client>> {
+  #process(response, context): HandlingResult
+}
+class GatewayErrorHandler <<Client>> {
+  #process(response, context): HandlingResult
+}
+class FallbackHandler <<Client>> {
+  #process(response, context): HandlingResult
+}
+class RedirectHandler <<Client>> {
+  #process(response, context): HandlingResult
+}
+class BrowserEngine <<Client>> {
+  +navigate(input: String, forceReload: boolean): PageResult
+}
+
+class HandlingResult {
+  -html: String
+  -handlerName: String
+  -pageName: String
+  +{static} page(html: String, handlerName: String): HandlingResult
+  +{static} page(page: ErrorPageTemplate, url: String, handlerName: String): HandlingResult
+  +getPageName(): String
+}
+
+abstract class ErrorPageTemplate <<AbstractClass>> {
+  +final render(url: String): String
+  #{abstract} title(): String
+  #{abstract} heading(): String
+  #{abstract} description(url: String): String
+  #{abstract} hints(): List<String>
+  #details(): String
+  #{static} escape(s: String): String
+}
+note right of ErrorPageTemplate
+  <b>render</b> — шаблонний метод (final), порядок незмінний:
+  1) <title> ← title()
+  2) <h1> ← heading()
+  3) <p> ← description(url)
+  4) «Що можна зробити» ← hints()
+  5) <hr> деталі ← details()  (hook: "" → блоку немає)
+  6) «Адреса: url»
+  усі тексти проходять через escape
+end note
+
+class NotFoundPage <<ConcreteClass>> {
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+class BadGatewayPage <<ConcreteClass>> {
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+class ServiceUnavailablePage <<ConcreteClass>> {
+  -retryAfter: String
+  +ServiceUnavailablePage(retryAfter: String)
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+class GenericHttpErrorPage <<ConcreteClass>> {
+  -status: int
+  +GenericHttpErrorPage(status: int)
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+class TooManyRedirectsPage <<ConcreteClass>> {
+  -limit: int
+  +TooManyRedirectsPage(limit: int)
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+class NetworkErrorPage <<ConcreteClass>> {
+  -reason: String
+  +NetworkErrorPage(reason: String)
+  #title() / heading()
+  #description(url) / hints()
+  #details()
+}
+
+NotFoundHandler -up-|> ResponseHandler
+GatewayErrorHandler -up-|> ResponseHandler
+FallbackHandler -up-|> ResponseHandler
+RedirectHandler -up-|> ResponseHandler
+
+NotFoundHandler ..> HandlingResult
+GatewayErrorHandler ..> HandlingResult
+FallbackHandler ..> HandlingResult
+RedirectHandler ..> HandlingResult
+HandlingResult ..> ErrorPageTemplate : render(url)
+
+NotFoundHandler ..> NotFoundPage : <<create>>
+GatewayErrorHandler ..> BadGatewayPage : <<create>>\n502
+GatewayErrorHandler ..> ServiceUnavailablePage : <<create>>\n503
+FallbackHandler ..> GenericHttpErrorPage : <<create>>
+RedirectHandler ..> TooManyRedirectsPage : <<create>>\nMAX_REDIRECTS
+BrowserEngine ..> NetworkErrorPage : <<create>>\nIOException
+
+NotFoundPage -up-|> ErrorPageTemplate
+BadGatewayPage -up-|> ErrorPageTemplate
+ServiceUnavailablePage -up-|> ErrorPageTemplate
+GenericHttpErrorPage -up-|> ErrorPageTemplate
+TooManyRedirectsPage -up-|> ErrorPageTemplate
+NetworkErrorPage -up-|> ErrorPageTemplate
+@enduml

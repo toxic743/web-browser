@@ -1,0 +1,33 @@
+@startuml struct_mediator
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Посередник» (Mediator)
+interface Mediator {
+  +notify(sender: Component, event: String)
+}
+class ConcreteMediator {
+  -componentA: ComponentA
+  -componentB: ComponentB
+  +notify(sender, event)
+}
+abstract class Component {
+  #mediator: Mediator
+}
+class ComponentA {
+  +operationA()
+}
+class ComponentB {
+  +operationB()
+}
+ConcreteMediator .up.|> Mediator
+Component o--> Mediator
+ComponentA -up-|> Component
+ComponentB -up-|> Component
+ConcreteMediator --> ComponentA
+ConcreteMediator --> ComponentB
+@enduml

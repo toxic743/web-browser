@@ -1,0 +1,45 @@
+@startuml seq_error_page_503
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+hide footbox
+title Побудова сторінки помилки шаблонним методом: localhost:8080/maintenance (503)
+
+participant "BrowserEngine\n<<Client>>" as engine
+participant "ResourceLoader\n(замісник ЛР4)" as loader
+participant "SuccessHandler …\nNotFoundHandler\n(ланцюжок ЛР5)" as chain
+participant "GatewayErrorHandler\n<<Client>>" as gw
+participant "HandlingResult" as hr
+participant "ServiceUnavailablePage\n<<ConcreteClass>>" as page
+participant "BrowserFrame" as frame
+
+engine -> loader : load(/maintenance)
+loader --> engine : HttpResponseData [503, Retry-After: 120]\n(у кеш не записується: не 200)
+engine -> chain : handle(response, context)
+note right of chain : canHandle = false → next.handle(...)
+chain -> gw : handle(response, context)
+activate gw
+gw -> page ** : new ServiceUnavailablePage("120")
+gw -> hr : page(page, url, "GatewayErrorHandler")
+activate hr
+hr -> page : render(url)
+activate page
+note right of page : render — final-метод ErrorPageTemplate;\nкроки нижче — перевизначені у підкласі
+page -> page : title() → «503 — сервіс недоступний»
+page -> page : heading() → «503. Сервіс тимчасово недоступний»
+page -> page : description(url)
+page -> page : hints() → «…повторити запит через 120 с.»
+page -> page : details() [hook] → «Код відповіді HTTP: 503…; Retry-After: 120»
+page -> page : escape(...) + «Адреса: url»
+page --> hr : html
+deactivate page
+hr --> gw : HandlingResult(html, handler, pageName = "ServiceUnavailablePage")
+deactivate hr
+gw --> engine : HandlingResult
+deactivate gw
+engine --> frame : PageResult(503, html, handlerName, pageName, …)
+frame -> frame : showStatus(): «Обробник: GatewayErrorHandler · Сторінка: ServiceUnavailablePage»
+@enduml

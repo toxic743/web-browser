@@ -1,0 +1,33 @@
+@startuml struct_template_method
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Шаблонний метод» (Template Method)
+abstract class AbstractClass {
+  +final templateMethod()
+  #{abstract} step1()
+  #{abstract} step2()
+  #hook()
+}
+note right of AbstractClass
+  templateMethod():
+    step1()
+    step2()
+    hook()
+end note
+class ConcreteClass1 {
+  #step1()
+  #step2()
+}
+class ConcreteClass2 {
+  #step1()
+  #step2()
+  #hook()
+}
+ConcreteClass1 -up-|> AbstractClass
+ConcreteClass2 -up-|> AbstractClass
+@enduml
