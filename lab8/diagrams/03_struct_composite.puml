@@ -1,0 +1,38 @@
+@startuml struct_composite
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Компонувальник» (Composite)
+
+class Client
+abstract class Component {
+  +operation()
+  +add(c: Component)
+  +remove(c: Component)
+  +getChild(i: int): Component
+}
+class Leaf {
+  +operation()
+}
+class Composite {
+  -children: List<Component>
+  +operation()
+  +add(c: Component)
+  +remove(c: Component)
+  +getChild(i: int): Component
+}
+note right of Composite
+  operation():
+    for (c : children)
+      c.operation()
+end note
+
+Client --> Component
+Leaf -up-|> Component
+Composite -up-|> Component
+Composite o--> "0..*" Component : children
+@enduml

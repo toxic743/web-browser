@@ -1,0 +1,65 @@
+@startuml seq_visitors_demo
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 230
+hide footbox
+title Обхід дерева документа відвідувачами: localhost:8080/ (демо-сервер)
+
+participant "BrowserEngine\n<<Client>>" as engine
+participant "ResourceLoader\n(замісник ЛР4)\n+ ланцюжок ЛР5" as net
+participant "HtmlParser" as parser
+participant "DocumentNode\n<<ConcreteElement>>" as doc
+participant "ElementNode\n<link> <script> <img> …" as el
+participant "StatisticsVisitor\n<<ConcreteVisitor>>" as stats
+participant "ResourceCollectorVisitor\n<<ConcreteVisitor>>" as coll
+participant "ResourceCreator\n(творці ЛР6)" as creator
+
+engine -> net : load("/") → chain.handle(…)
+net --> engine : html [200, SuccessHandler]
+
+engine -> parser : parse(html, url)
+parser -> doc ** : new DocumentNode(url)
+parser --> engine : дерево: document → html → head/body → …
+
+engine -> stats ** : new StatisticsVisitor()
+engine -> doc : accept(stats)
+activate doc
+doc -> stats : visitDocument(this)
+doc -> el : acceptChildren → child.accept(stats)
+activate el
+el -> stats : enterElement(this) → true
+note right of stats : <title> → title = «Демо-сайт KPI Browser»;\nрахує елементи, тексти, коментарі, <a href>, глибину
+el -> el : acceptChildren(stats) — рекурсивно, у глибину
+el -> stats : leaveElement(this)
+deactivate el
+deactivate doc
+engine -> stats : getTitle()
+stats --> engine : «Демо-сайт KPI Browser» (заголовок вкладки)
+
+engine -> coll ** : new ResourceCollectorVisitor(url)
+engine -> doc : accept(coll)
+activate doc
+doc -> el : той самий обхід дерева
+activate el
+el -> coll : enterElement(<link rel=stylesheet>)
+coll -> coll : addExternal(STYLESHEET, "/style.css")\nUrlUtils.resolve → абсолютна адреса
+el -> coll : enterElement(<style>) → вбудований CSS
+el -> coll : enterElement(<script src>) / enterElement(<img>) …
+note right of coll : повтори відкидає множина seen;\nпорядок — як у документі
+deactivate el
+deactivate doc
+engine -> coll : getReferences()
+coll --> engine : 9 × ResourceReference (7 зовнішніх + 2 вбудовані)
+
+loop для кожного ResourceReference
+  engine -> creator : creators.get(type).load(reference, loader)
+  creator -> creator : createResource(reference) — фабричний метод
+  creator -> net : load(url) (вбудований — без запиту)
+  creator --> engine : StylesheetResource / ScriptResource / ImageResource
+end
+
+engine --> engine : PageResult(title, html, document, statistics, resources, handlerName, pageName, …)
+@enduml

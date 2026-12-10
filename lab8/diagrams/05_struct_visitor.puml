@@ -1,0 +1,56 @@
+@startuml struct_visitor
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Відвідувач» (Visitor)
+
+class Client
+class ObjectStructure {
+  -elements: List<Element>
+  +accept(v: Visitor)
+}
+interface Visitor {
+  +visitElementA(e: ElementA)
+  +visitElementB(e: ElementB)
+}
+class ConcreteVisitor1 {
+  +visitElementA(e: ElementA)
+  +visitElementB(e: ElementB)
+}
+class ConcreteVisitor2 {
+  +visitElementA(e: ElementA)
+  +visitElementB(e: ElementB)
+}
+interface Element {
+  +accept(v: Visitor)
+}
+class ElementA {
+  +accept(v: Visitor)
+  +operationA()
+}
+class ElementB {
+  +accept(v: Visitor)
+  +operationB()
+}
+note bottom of ElementA
+  accept(v):
+    v.visitElementA(this)
+end note
+note bottom of ElementB
+  accept(v):
+    v.visitElementB(this)
+end note
+
+Client --> ObjectStructure
+Client ..> Visitor
+ObjectStructure o--> "0..*" Element
+ConcreteVisitor1 .up.|> Visitor
+ConcreteVisitor2 .up.|> Visitor
+ElementA .up.|> Element
+ElementB .up.|> Element
+Element ..> Visitor : accept(v)
+@enduml

@@ -1,0 +1,149 @@
+@startuml class_visitor
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 18
+skinparam ranksep 38
+hide empty members
+top to bottom direction
+title Патерн Visitor у KPI Browser (ЛР8)
+
+class BrowserEngine <<Client>> {
+  +navigate(input: String, forceReload: boolean): PageResult
+  -loadResources(document: DocumentNode, baseUrl: String): List<Resource>
+}
+class BrowserFrame <<Client>> {
+  -showPage(result: PageResult, remember: boolean)
+}
+class HtmlParser <<будує ObjectStructure>> {
+  +parse(html: String, url: String): DocumentNode
+}
+class PageResult <<record>> {
+  +document(): DocumentNode
+  +statistics(): StatisticsVisitor
+  +resources(): List<Resource>
+}
+
+interface NodeVisitor <<Visitor>> {
+  +visitDocument(document: DocumentNode)
+  +enterElement(element: ElementNode): boolean
+  +leaveElement(element: ElementNode)
+  +visitText(text: TextNode)
+  +visitComment(comment: CommentNode)
+}
+note right of NodeVisitor
+  усі методи default (порожні,
+  enterElement → true): відвідувач
+  перевизначає лише потрібні;
+  enterElement = false — піддерево
+  елемента пропускається
+end note
+
+class ResourceCollectorVisitor <<ConcreteVisitor>> {
+  -references: List<ResourceReference>
+  -seen: Set<String>
+  -baseUrl: String
+  +ResourceCollectorVisitor(baseUrl: String)
+  +getReferences(): List<ResourceReference>
+  +enterElement(element): boolean
+}
+class StatisticsVisitor <<ConcreteVisitor>> {
+  -elements, textNodes, comments, links: int
+  -depth, maxDepth: int
+  -title: String
+  +enterElement(element): boolean
+  +leaveElement(element)
+  +visitText(text) / visitComment(comment)
+  +getTitle(): String
+  +summary(): String
+}
+class TreeBuilderVisitor <<ConcreteVisitor>> {
+  -stack: Deque<DefaultMutableTreeNode>
+  -root: DefaultMutableTreeNode
+  +visitDocument(document)
+  +enterElement(element): boolean
+  +leaveElement(element)
+  +visitText(text) / visitComment(comment)
+  +getRoot(): DefaultMutableTreeNode
+}
+class PageRenderVisitor <<ConcreteVisitor>> {
+  -out: StringBuilder
+  -images: Map<String, ImageResource>
+  +PageRenderVisitor(baseUrl: String, images: Map<String, ImageResource>)
+  +enterElement(element): boolean
+  +leaveElement(element)
+  +visitText(text)
+  +getHtml(): String
+}
+
+abstract class Node <<Element>> {
+  -parent: ContainerNode
+  +getParent(): ContainerNode
+  +depth(): int
+  +{abstract} accept(visitor: NodeVisitor)
+}
+abstract class ContainerNode <<Element>> {
+  -children: List<Node>
+  +appendChild(child: Node)
+  +getChildren(): List<Node>
+  #acceptChildren(visitor: NodeVisitor)
+  +textContent(): String
+}
+class DocumentNode <<ConcreteElement>> {
+  -url: String
+  -doctype: String
+  +accept(visitor: NodeVisitor)
+}
+class ElementNode <<ConcreteElement>> {
+  -tagName: String
+  -attributes: Map<String, String>
+  +getTagName(): String
+  +getAttribute(name: String): String
+  +accept(visitor: NodeVisitor)
+}
+class TextNode <<ConcreteElement>> {
+  -text: String
+  +accept(visitor: NodeVisitor)
+}
+class CommentNode <<ConcreteElement>> {
+  -text: String
+  +accept(visitor: NodeVisitor)
+}
+note bottom of ElementNode
+  accept(visitor):
+    if (visitor.enterElement(this))
+      acceptChildren(visitor)
+    visitor.leaveElement(this)
+end note
+note bottom of DocumentNode
+  accept(visitor):
+    visitor.visitDocument(this)
+    acceptChildren(visitor)
+end note
+
+BrowserEngine ..> HtmlParser : parse(html, url)
+HtmlParser ..> DocumentNode : <<create>>
+BrowserEngine ..> ResourceCollectorVisitor : <<create>>\ndocument.accept(…)
+BrowserEngine ..> StatisticsVisitor : <<create>>\ndocument.accept(…)
+BrowserEngine ..> PageResult : <<create>>
+BrowserFrame ..> TreeBuilderVisitor : <<create>>\ndocument.accept(…)
+BrowserFrame ..> PageRenderVisitor : <<create>>\ndocument.accept(…)
+BrowserFrame ..> PageResult
+
+ResourceCollectorVisitor .up.|> NodeVisitor
+StatisticsVisitor .up.|> NodeVisitor
+TreeBuilderVisitor .up.|> NodeVisitor
+PageRenderVisitor .up.|> NodeVisitor
+
+NodeVisitor ..> Node : visit…(конкретний вузол)
+Node ..> NodeVisitor : accept(visitor)
+
+ContainerNode -up-|> Node
+ContainerNode o-- "0..*" Node : children
+DocumentNode -up-|> ContainerNode
+ElementNode -up-|> ContainerNode
+TextNode -up-|> Node
+CommentNode -up-|> Node
+@enduml

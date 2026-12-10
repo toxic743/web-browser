@@ -1,0 +1,10 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+# Збірка
+target/
+out/
+# macOS
+.DS_Store
+# Бази даних браузера
+*.db

@@ -1,0 +1,40 @@
+@startuml struct_flyweight
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+hide empty members
+top to bottom direction
+title Структура шаблону «Легковаговик» (Flyweight)
+
+class Client {
+  -extrinsicState
+}
+class FlyweightFactory {
+  -pool: Map<Key, Flyweight>
+  +getFlyweight(key): Flyweight
+}
+note right of FlyweightFactory
+  getFlyweight(key):
+    якщо в pool немає — створити
+    і покласти; повернути спільний
+end note
+interface Flyweight {
+  +operation(extrinsicState)
+}
+class ConcreteFlyweight {
+  -intrinsicState
+  +operation(extrinsicState)
+}
+class UnsharedConcreteFlyweight {
+  -allState
+  +operation(extrinsicState)
+}
+
+Client --> FlyweightFactory
+Client --> Flyweight : передає зовнішній стан
+FlyweightFactory o--> "0..*" Flyweight : pool
+ConcreteFlyweight .up.|> Flyweight
+UnsharedConcreteFlyweight .up.|> Flyweight
+@enduml
