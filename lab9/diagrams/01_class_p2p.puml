@@ -1,0 +1,95 @@
+@startuml class_p2p
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 18
+skinparam ranksep 34
+hide empty members
+top to bottom direction
+title P2P architecture in KPI Browser (Lab 9)
+
+class Main {
+  +main(args: String[])
+}
+class BrowserFrame {
+  -peerNode: PeerNode
+  -p2pLog: JTextArea
+  -shutdown()
+}
+class PeerDialog {
+  -toggleNode()
+  -connect(host: String, portText: String)
+  -refresh()
+}
+
+interface ResourceLoader {
+  +load(url: String): HttpResponseData
+  +invalidate(url: String)
+}
+class HttpResourceLoader
+class CachingResourceLoaderProxy {
+  -real: ResourceLoader
+  -storage: Storage
+  -peers: PeerLookup
+  +CachingResourceLoaderProxy(real, storage)
+  +CachingResourceLoaderProxy(real, storage, peers)
+  +load(url: String): HttpResponseData
+}
+
+interface PeerLookup {
+  +requestFromPeers(url: String): Optional<HttpResponseData>
+}
+class PeerNode {
+  -storage: Storage
+  -peers: Set<PeerAddress>
+  -server: ServerSocket
+  +start(listenPort: int)
+  +stop()
+  +connect(host: String, peerPort: int)
+  +requestFromPeers(url: String): Optional<HttpResponseData>
+  +forget(peer: PeerAddress)
+  +getPeers(): List<PeerAddress>
+  +setLogger(logger: Consumer<String>)
+  -serve(client: Socket)
+  -remember(peer: PeerAddress)
+  -isSelf(peer: PeerAddress): boolean
+  +close()
+}
+interface Storage {
+  +getCache(url): Optional<CacheEntry>
+  +putCache(entry: CacheEntry)
+  +peers(): List<PeerAddress>
+  +savePeer(peer: PeerAddress)
+  +removePeer(peer: PeerAddress)
+}
+class PeerAddress <<record>> {
+  +host: String
+  +port: int
+}
+enum Source {
+  NETWORK
+  CACHE
+  PEER
+  INTERNAL
+}
+
+Main ..> PeerNode : creates, start(p2pPort)
+Main ..> CachingResourceLoaderProxy : creates
+Main ..> BrowserFrame : creates
+BrowserFrame o--> PeerNode
+BrowserFrame ..> PeerDialog : menu "P2P"
+PeerDialog --> PeerNode
+
+ResourceLoader <|.. HttpResourceLoader
+ResourceLoader <|.. CachingResourceLoaderProxy
+CachingResourceLoaderProxy o--> "real" ResourceLoader
+CachingResourceLoaderProxy o--> "peers" PeerLookup
+CachingResourceLoaderProxy --> Storage : cache
+PeerLookup <|.. PeerNode
+PeerNode --> Storage : cache + peers
+PeerNode "1" o--> "*" PeerAddress
+PeerNode ..> Source : PEER
+Storage ..> PeerAddress
+@enduml

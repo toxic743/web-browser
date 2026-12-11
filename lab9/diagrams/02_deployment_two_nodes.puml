@@ -1,0 +1,39 @@
+@startuml deployment_two_nodes
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam nodesep 30
+skinparam ranksep 40
+top to bottom direction
+title Two browser nodes on one computer (localhost)
+
+node "Computer (localhost)" {
+  node "JVM: node A\n--profile=lab5 --demo --p2p-port=9001" as A {
+    component "BrowserFrame" as fa
+    component "CachingResourceLoaderProxy" as pa
+    component "PeerNode :9001" as na
+    component "DemoServer :8080" as demo
+    database "browser-lab5.db\n(cache, peers)" as dba
+  }
+  node "JVM: node B\n--profile=lab9b --p2p-port=9002" as B {
+    component "BrowserFrame" as fb
+    component "CachingResourceLoaderProxy" as pb
+    component "PeerNode :9002" as nb
+    database "browser-lab9b.db\n(cache, peers)" as dbb
+  }
+}
+
+fa --> pa
+pa --> na : PeerLookup
+pa --> dba
+na --> dba
+fb --> pb
+pb --> nb : PeerLookup
+pb --> dbb
+nb --> dbb
+
+pa --> demo : HTTP GET (client-server)
+pb --> demo : HTTP GET (client-server)
+na <--> nb : TCP: HELLO/PEERS, GET/FOUND|MISSING (P2P)
+@enduml

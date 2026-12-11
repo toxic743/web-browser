@@ -1,0 +1,42 @@
+@startuml seq_peer_page
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+hide footbox
+title Node B gets a page from node A when the server is down
+
+participant "PeerNode B" as nb
+participant "PeerNode A" as na
+participant "Storage A" as sa
+participant "BrowserEngine B" as eb
+participant "CachingResourceLoaderProxy B\n(Proxy, Lab 4)" as px
+participant "HttpResourceLoader B" as http
+participant "Storage B" as sb
+
+== Introduction ==
+nb -> na : HELLO 9002
+na --> nb : PEERS n (host port) x n
+na -> sa : savePeer(127.0.0.1:9002)
+nb -> sb : savePeer(localhost:9001)
+
+== Server is down, B opens /about ==
+eb -> px : load(url)
+px -> sb : getCache(url)
+sb --> px : empty
+px -> http : load(url)
+http --> px : IOException (connection refused)
+px -> nb : requestFromPeers(url)
+nb -> na : GET url
+na -> sa : getCache(url)
+sa --> na : CacheEntry
+na --> nb : FOUND type len bytes
+nb --> px : HttpResponseData(200, Source.PEER)
+px -> sb : putCache(copy)
+px --> eb : response (source = PEER)
+eb -> eb : chain of handlers (Lab 5): SuccessHandler
+eb -> eb : HtmlParser + visitors (Lab 8)
+eb -> eb : resources via creators (Lab 6),\nloaded through the same proxy
+@enduml
